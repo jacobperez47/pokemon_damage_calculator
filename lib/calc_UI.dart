@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+//
+import 'package:pokemon_damage_calculator/Pokemon%20Components/Moves.dart';
+import 'package:pokemon_damage_calculator/Pokemon%20Components/Pokemon.dart';
+import 'package:pokemon_damage_calculator/Pokemon%20Components/PokemonForm.dart';
+import 'package:pokemon_damage_calculator/Pokemon%20Components/Types.dart';
+//
 import 'package:pokemon_damage_calculator/Pokemon%20Components/Pokemon.dart';
 
 class CalcUI extends StatefulWidget {
@@ -62,7 +68,7 @@ class _CalcUIState extends State<CalcUI> {
   bool _isAttacking = true;
 
   //selected dropdown values
-  String? _type1, _type2, _naturePlus, _natureMinus, _moveType;
+  String? _type1, _type2, _nature, _weather, _terrain, _moveType;
 
   //controllers for the input boxes
   late final Map<String, TextEditingController> _baseControllers;
@@ -72,6 +78,47 @@ class _CalcUIState extends State<CalcUI> {
   final TextEditingController _moveController = TextEditingController();
   final TextEditingController _powerController = TextEditingController();
 
+// *
+// saved inputs for attacking and defending pokemon to keep the data
+  final PokemonFormSnapshot _attackerSnapshot = PokemonFormSnapshot();
+  final PokemonFormSnapshot _defenderSnapshot = PokemonFormSnapshot();
+
+  // the pokemon and move objects are filled from user input
+  Pokemon attacker = Pokemon();
+  Pokemon defender = Pokemon();
+  Moves usedMove = Moves('tackle', power: 40, type: Types.normal, isSpecial: false);
+
+  PokemonFormSnapshot get _activeSnapshot =>
+      _isAttacking ? _attackerSnapshot : _defenderSnapshot;
+
+  void _syncInputsToModels() {
+    final snap = _activeSnapshot;
+    snap.type1 = _type1;
+    snap.type2 = _type2;
+    snap.nature = _nature;
+
+    for (final stat in _stats) {
+      snap.baseText[stat] = _baseControllers[stat]!.text;
+      snap.evText[stat] = _evControllers[stat]!.text;
+      snap.ivText[stat] = _ivControllers[stat]!.text;
+    }
+
+    // fill the actual attacker, defender, and usedMove models
+    attacker = _attackerSnapshot.toPokemon();
+    defender = _defenderSnapshot.toPokemon();
+    usedMove = PokemonFormSnapshot.buildMove(
+      nameText: _moveController.text,
+      moveTypeText: _moveType,
+      powerText: _powerController.text,
+    );
+
+    // auto fill read-only 'final stats' boxes live 
+    final finals = snap.calculateFinalStats();
+    for (int i = 0; i < _stats.length; i++) {
+      _finalControllers[_stats[i]]!.text = finals[i].toString();
+    }
+  }
+// *
   @override
   void initState() {
     super.initState();
@@ -125,6 +172,7 @@ class _CalcUIState extends State<CalcUI> {
       readOnly: readOnly,
       textAlign: TextAlign.center,
       keyboardType: TextInputType.number,
+      onChanged: readOnly ? null : (_) => setState(()=> _syncInputsToModels()),
       inputFormatters: [
         FilteringTextInputFormatter.digitsOnly,
         if (maxValue != null) _MaxValueFormatter(maxValue),
@@ -139,9 +187,11 @@ class _CalcUIState extends State<CalcUI> {
     required String hint,
     required List<String> items,
     required ValueChanged<String?> onChanged,
+    String? value,
     Color color = _pill,
   }) {
     return DropdownButtonFormField<String>(
+      value: value,
       isExpanded: true,
       hint: Text(hint, style: const TextStyle(fontSize: 13)),
       decoration: _pillDecoration(color: color),
@@ -216,6 +266,14 @@ class _CalcUIState extends State<CalcUI> {
     ); //end of TableRow
   } //end of _statRow
 
+  //text under the nature dropdown 
+  String _natureEffect() {
+    if (_nature == null) return '';
+    final effect = _natures[_nature]!;
+    if (effect.isEmpty) return 'No stat change';
+    return '+${effect[0]}   -${effect[1]}';
+  }//end of _natureEffect
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -237,6 +295,7 @@ class _CalcUIState extends State<CalcUI> {
                   ), //end of styleFrom
                   onPressed: () {
                     setState(() {
+                      _syncInputsToModels(); // save current side
                       _isAttacking = !_isAttacking;
                     }); //end of setState
                   }, //end of onPressed
@@ -265,6 +324,7 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: _dropdown(
                       hint: 'Type 1',
+                      value: _type1,
                       items: _types,
                       onChanged: (v) {
                         setState(() {
@@ -277,6 +337,7 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: _dropdown(
                       hint: 'Type 2',
+                      value: _type2,
                       items: _types,
                       onChanged: (v) {
                         setState(() {
@@ -305,8 +366,8 @@ class _CalcUIState extends State<CalcUI> {
                 children: [
                   Expanded(
                     child: _dropdown(
-                      hint: 'Nature +',
-                      items: _natureStats,
+                      hint: 'Weather',
+                      items: _weathers,
                       onChanged: (v) {
                         setState(() {
                           _naturePlus = v;
@@ -317,8 +378,8 @@ class _CalcUIState extends State<CalcUI> {
                   const SizedBox(width: 16),
                   Expanded(
                     child: _dropdown(
-                      hint: 'Nature -',
-                      items: _natureStats,
+                      hint: 'Terrain',
+                      items: _terrains,
                       onChanged: (v) {
                         setState(() {
                           _natureMinus = v;
@@ -336,6 +397,7 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: TextField(
                       controller: _moveController,
+                      onChanged: (_) => setState(() => _syncInputsToModels()),
                       decoration: _pillDecoration(hint: 'Move', color: _blue),
                     ), //end of TextField
                   ), //end of Expanded
@@ -357,6 +419,7 @@ class _CalcUIState extends State<CalcUI> {
                     child: TextField(
                       controller: _powerController,
                       keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() => _syncInputsToModels()),
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: _pillDecoration(hint: 'Power', color: _blue),
                     ), //end of TextField
