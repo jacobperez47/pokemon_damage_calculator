@@ -13,7 +13,14 @@ class PokemonFormSnapshot {
   final Map<String, String> evText;
   final Map<String, String> ivText;
 
-  static const List<String> statKeys = ['HP', 'Atk', 'DEF', 'SPA', 'SDEF', 'SPD'];
+  static const List<String> statKeys = [
+    'HP',
+    'Atk',
+    'DEF',
+    'SPA',
+    'SDEF',
+    'SPD',
+  ];
 
   PokemonFormSnapshot({
     this.type1,
@@ -23,9 +30,9 @@ class PokemonFormSnapshot {
     Map<String, String>? baseText,
     Map<String, String>? evText,
     Map<String, String>? ivText,
-  })  : baseText = baseText ?? {for (final k in statKeys) k: ''},
-        evText = evText ?? {for (final k in statKeys) k: ''},
-        ivText = ivText ?? {for (final k in statKeys) k: ''};
+  }) : baseText = baseText ?? {for (final k in statKeys) k: ''},
+       evText = evText ?? {for (final k in statKeys) k: ''},
+       ivText = ivText ?? {for (final k in statKeys) k: ''};
 
   // converts ui string name to team's types enum
   static Types parseType(String? typeName) {
@@ -95,6 +102,9 @@ class PokemonFormSnapshot {
       ivs,
       [parseType(type1), parseType(type2)],
       level,
+      parseNature(nature),
+      HeldItems.none,
+      Abilities.none,
     );
   }
 
