@@ -97,6 +97,7 @@ class _CalcUIState extends State<CalcUI> {
 
   //selected dropdown values
   String? _type1, _type2, _nature, weather, terrain, _moveType, ability, item;
+  int? level;
 
   //controllers for the input boxes
   late final Map<String, TextEditingController> _baseControllers;
@@ -127,6 +128,7 @@ class _CalcUIState extends State<CalcUI> {
     snap.type1 = _type1;
     snap.type2 = _type2;
     snap.nature = _nature;
+    snap.level = level!;
 
     for (final stat in _stats) {
       snap.baseText[stat] = _baseControllers[stat]!.text;
