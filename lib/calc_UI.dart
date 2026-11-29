@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pokemon_damage_calculator/Pokemon%20Components/Pokemon.dart';
+
+import 'Pokemon Components/Types.dart';
+import 'data/pokemon_catalog.dart';
+import 'widgets/base_stat_chart.dart';
 
 class CalcUI extends StatefulWidget {
   const CalcUI({super.key});
@@ -10,41 +13,19 @@ class CalcUI extends StatefulWidget {
 } //end of CalcUI
 
 class _CalcUIState extends State<CalcUI> {
-  late Pokemon attacker;
-  late Pokemon defender;
-
   //colors from the mockup
   static const Color _bg = Color(0xFFFBF0BE);
   static const Color _pill = Color(0xFFCBD2DC);
   static const Color _blue = Color(0xFF8FBCF0);
 
   //stat labels
-  final List<String> _stats = ['HP', 'Atk', 'DEF', 'SPA', 'SDEF', 'SPD'];
-
+  static const _stats = ['HP', 'Atk', 'DEF', 'SPA', 'SDEF', 'SPD'];
   //nature options (no HP)
   final List<String> _natureStats = ['Atk', 'DEF', 'SPA', 'SDEF', 'SPD'];
-
-  //type 1/type 2 options
-  final List<String> _types = [
-    'Normal',
-    'Fire',
-    'Water',
-    'Electric',
-    'Grass',
-    'Ice',
-    'Fighting',
-    'Poison',
-    'Ground',
-    'Flying',
-    'Psychic',
-    'Bug',
-    'Rock',
-    'Ghost',
-    'Dragon',
-    'Dark',
-    'Steel',
-    'Fairy',
-  ]; //end of _types
+  final _types = [
+    for (final type in Types.values)
+      if (type != Types.blank) type.name,
+  ];
 
   //weather labels
   final List<String> _weather = ['none', 'sun', 'rain', 'sand', 'snow'];
@@ -58,45 +39,124 @@ class _CalcUIState extends State<CalcUI> {
     'psychic',
   ];
 
-  //toggle state
   bool _isAttacking = true;
+  bool _showBars = false;
+  String? _moveType;
+  late Future<PokemonCatalog> _catalog;
+  final _attacker = _PokemonInputs(_stats);
+  final _defender = _PokemonInputs(_stats);
 
-  //selected dropdown values
-  String? _type1, _type2, _naturePlus, _natureMinus, _moveType;
+  _PokemonInputs get _inputs => _isAttacking ? _attacker : _defender;
 
-  //controllers for the input boxes
-  late final Map<String, TextEditingController> _baseControllers;
-  late final Map<String, TextEditingController> _evControllers;
-  late final Map<String, TextEditingController> _ivControllers;
-  late final Map<String, TextEditingController> _finalControllers;
   final TextEditingController _moveController = TextEditingController();
   final TextEditingController _powerController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    //make one controller per stat
-    _baseControllers = {for (final s in _stats) s: TextEditingController()};
-    _evControllers = {for (final s in _stats) s: TextEditingController()};
-    _ivControllers = {for (final s in _stats) s: TextEditingController()};
-    _finalControllers = {for (final s in _stats) s: TextEditingController()};
-  } //end of initState
+    _catalog = PokemonCatalog.load();
+  }
 
   @override
   void dispose() {
-    //clean up every controller
-    for (final c in [
-      ..._baseControllers.values,
-      ..._evControllers.values,
-      ..._ivControllers.values,
-      ..._finalControllers.values,
-      _moveController,
-      _powerController,
-    ]) {
-      c.dispose();
-    } //end of for
+    _attacker.dispose();
+    _defender.dispose();
+    _moveController.dispose();
+    _powerController.dispose();
     super.dispose();
-  } //end of dispose
+  }
+
+  Widget _pokemonSearch() {
+    return FutureBuilder<PokemonCatalog>(
+      future: _catalog,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Row(
+            children: [
+              const Expanded(
+                child: Text('Could not load the Pokémon catalog.'),
+              ),
+              TextButton(
+                onPressed: () =>
+                    setState(() => _catalog = PokemonCatalog.load()),
+                child: const Text('Retry'),
+              ),
+            ],
+          );
+        }
+        final catalog = snapshot.data;
+        if (catalog == null) {
+          return const LinearProgressIndicator(
+            semanticsLabel: 'Loading Pokémon catalog',
+          );
+        }
+
+        final inputs = _inputs;
+        return Autocomplete<PokemonEntry>(
+          key: ValueKey(_isAttacking),
+          initialValue: TextEditingValue(text: inputs.query),
+          displayStringForOption: (entry) => entry.name,
+          optionsBuilder: (value) => catalog.searchByName(value.text).take(12),
+          fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
+            return TextField(
+              controller: controller,
+              focusNode: focusNode,
+              onChanged: (query) => inputs.query = query,
+              onSubmitted: (_) => onSubmitted(),
+              decoration: _pillDecoration().copyWith(
+                labelText: _isAttacking
+                    ? 'Search attacking Pokémon'
+                    : 'Search defending Pokémon',
+                prefixIcon: const Icon(Icons.search),
+              ),
+            );
+          },
+          onSelected: (entry) {
+            setState(() {
+              inputs.query = entry.name;
+              inputs.type1 = entry.types.first.name;
+              inputs.type2 = entry.types.length == 2
+                  ? entry.types[1].name
+                  : null;
+              for (var i = 0; i < _stats.length; i++) {
+                inputs.base[_stats[i]]!.text = '${entry.baseStats[i]}';
+              }
+            });
+          },
+        );
+      },
+    );
+  }
+
+  Widget _baseStatsChart() {
+    final stats = [
+      for (final stat in _stats) int.tryParse(_inputs.base[stat]!.text),
+    ];
+    if (stats.any((stat) => stat == null)) return const SizedBox.shrink();
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Text('Base Stats')),
+            MergeSemantics(
+              child: Row(
+                children: [
+                  const Text('Bar chart'),
+                  Switch(
+                    value: _showBars,
+                    onChanged: (value) => setState(() => _showBars = value),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        BaseStatChart(stats: stats.cast<int>(), showBars: _showBars),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
 
   //pill style used by every box
   InputDecoration _pillDecoration({String? hint, Color color = _pill}) {
@@ -119,17 +179,18 @@ class _CalcUIState extends State<CalcUI> {
     int? maxValue,
     Color color = _pill,
     bool readOnly = false,
+    ValueChanged<String>? onChanged,
   }) {
     return TextField(
       controller: controller,
       readOnly: readOnly,
+      onChanged: onChanged,
       textAlign: TextAlign.center,
       keyboardType: TextInputType.number,
       inputFormatters: [
         FilteringTextInputFormatter.digitsOnly,
         if (maxValue != null) _MaxValueFormatter(maxValue),
-      ],
-      //end of inputFormatters
+      ], //end of inputFormatters
       decoration: _pillDecoration(color: color),
     ); //end of TextField
   } //end of _numberField
@@ -139,19 +200,26 @@ class _CalcUIState extends State<CalcUI> {
     required String hint,
     required List<String> items,
     required ValueChanged<String?> onChanged,
+    String? value,
     Color color = _pill,
   }) {
-    return DropdownButtonFormField<String>(
-      isExpanded: true,
-      hint: Text(hint, style: const TextStyle(fontSize: 13)),
-      decoration: _pillDecoration(color: color),
-      borderRadius: BorderRadius.circular(16),
-      items: items.map((t) {
-        return DropdownMenuItem<String>(value: t, child: Text(t));
-      }).toList(),
-      onChanged: onChanged,
-    ); //end of DropdownButtonFormField
-  } //end of _dropdown
+    return InputDecorator(
+      decoration: _pillDecoration(color: color).copyWith(labelText: hint),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          isDense: true,
+          value: value,
+          hint: const Text('Select', style: TextStyle(fontSize: 13)),
+          borderRadius: BorderRadius.circular(16),
+          items: items.map((item) {
+            return DropdownMenuItem<String>(value: item, child: Text(item));
+          }).toList(),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
 
   //centered text label
   Widget _label(String text, {double size = 14}) {
@@ -195,22 +263,26 @@ class _CalcUIState extends State<CalcUI> {
         //base stat box
         Padding(
           padding: const EdgeInsets.all(6),
-          child: _numberField(_baseControllers[stat]!, maxValue: 255),
+          child: _numberField(
+            _inputs.base[stat]!,
+            maxValue: 255,
+            onChanged: (_) => setState(() {}),
+          ),
         ), //end of Padding
         //EV box
         Padding(
           padding: const EdgeInsets.all(6),
-          child: _numberField(_evControllers[stat]!, maxValue: 252),
+          child: _numberField(_inputs.ev[stat]!, maxValue: 252),
         ), //end of Padding
         //IV box
         Padding(
           padding: const EdgeInsets.all(6),
-          child: _numberField(_ivControllers[stat]!, maxValue: 31),
+          child: _numberField(_inputs.iv[stat]!, maxValue: 31),
         ), //end of Padding
         //final stat box
         Padding(
           padding: const EdgeInsets.all(6),
-          child: _numberField(_finalControllers[stat]!, readOnly: true),
+          child: _numberField(_inputs.finalStats[stat]!, readOnly: true),
         ), //end of Padding
       ], //end of children
     ); //end of TableRow
@@ -259,16 +331,21 @@ class _CalcUIState extends State<CalcUI> {
               ), //end of Center
               const SizedBox(height: 24),
 
+              _pokemonSearch(),
+              const SizedBox(height: 12),
+              _baseStatsChart(),
+
               //type 1/type 2 row
               Row(
                 children: [
                   Expanded(
                     child: _dropdown(
                       hint: 'Type 1',
+                      value: _inputs.type1,
                       items: _types,
                       onChanged: (v) {
                         setState(() {
-                          _type1 = v;
+                          _inputs.type1 = v;
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown
@@ -277,10 +354,11 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: _dropdown(
                       hint: 'Type 2',
+                      value: _inputs.type2,
                       items: _types,
                       onChanged: (v) {
                         setState(() {
-                          _type2 = v;
+                          _inputs.type2 = v;
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown
@@ -306,10 +384,11 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: _dropdown(
                       hint: 'Nature +',
+                      value: _inputs.naturePlus,
                       items: _natureStats,
                       onChanged: (v) {
                         setState(() {
-                          _naturePlus = v;
+                          _inputs.naturePlus = v;
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown
@@ -318,10 +397,11 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: _dropdown(
                       hint: 'Nature -',
+                      value: _inputs.natureMinus,
                       items: _natureStats,
                       onChanged: (v) {
                         setState(() {
-                          _natureMinus = v;
+                          _inputs.natureMinus = v;
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown
@@ -343,6 +423,7 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: _dropdown(
                       hint: 'Type',
+                      value: _moveType,
                       items: _types,
                       color: _blue,
                       onChanged: (v) {
@@ -369,15 +450,43 @@ class _CalcUIState extends State<CalcUI> {
       ), //end of SafeArea
     ); //end of Scaffold
   } //end of build
+}
 
-  //function for taking the input and creating attacking and defending pokemon
-  void CalculatePokemon() {}
-} //end of _CalcUIState
+class _PokemonInputs {
+  _PokemonInputs(List<String> stats)
+    : base = _controllers(stats),
+      ev = _controllers(stats),
+      iv = _controllers(stats),
+      finalStats = _controllers(stats);
+
+  final Map<String, TextEditingController> base;
+  final Map<String, TextEditingController> ev;
+  final Map<String, TextEditingController> iv;
+  final Map<String, TextEditingController> finalStats;
+  String query = '';
+  String? type1;
+  String? type2;
+  String? naturePlus;
+  String? natureMinus;
+
+  static Map<String, TextEditingController> _controllers(List<String> stats) =>
+      {for (final stat in stats) stat: TextEditingController()};
+
+  void dispose() {
+    for (final controller in [
+      ...base.values,
+      ...ev.values,
+      ...iv.values,
+      ...finalStats.values,
+    ]) {
+      controller.dispose();
+    }
+  }
+}
 
 //stops typing a number above max (IV 31, EV 252)
 class _MaxValueFormatter extends TextInputFormatter {
   final int max;
-
   _MaxValueFormatter(this.max);
 
   @override
