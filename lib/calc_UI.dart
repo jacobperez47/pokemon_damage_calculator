@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-//
+
+import 'package:pokemon_damage_calculator/Pokemon%20Components/BattleModifiers.dart';
 import 'package:pokemon_damage_calculator/Pokemon%20Components/Moves.dart';
 import 'package:pokemon_damage_calculator/Pokemon%20Components/Pokemon.dart';
 import 'package:pokemon_damage_calculator/Pokemon%20Components/PokemonForm.dart';
 import 'package:pokemon_damage_calculator/Pokemon%20Components/Types.dart';
-//
-import 'package:pokemon_damage_calculator/Pokemon%20Components/Pokemon.dart';
 
-class CalcUI extends StatefulWidget {
+class CalcUI extends StatefulWidget{
   const CalcUI({super.key});
 
   @override
@@ -16,8 +15,8 @@ class CalcUI extends StatefulWidget {
 } //end of CalcUI
 
 class _CalcUIState extends State<CalcUI> {
-  late Pokemon attacker;
-  late Pokemon defender;
+  ///late Pokemon attacker;
+  ///late Pokemon defender;
 
   //colors from the mockup
   static const Color _bg = Color(0xFFFBF0BE);
@@ -28,7 +27,35 @@ class _CalcUIState extends State<CalcUI> {
   final List<String> _stats = ['HP', 'Atk', 'DEF', 'SPA', 'SDEF', 'SPD'];
 
   //nature options (no HP)
-  final List<String> _natureStats = ['Atk', 'DEF', 'SPA', 'SDEF', 'SPD'];
+  /// final List<String> _natureStats = ['Atk', 'DEF', 'SPA', 'SDEF', 'SPD'];
+
+  final Map<String, List<String>> _natures = {
+    'Hardy': [],
+    'Lonely': ['Atk', 'DEF'],
+    'Brave': ['Atk', 'SPD'],
+    'Adamant': ['Atk', 'SPA'],
+    'Naughty': ['Atk', 'SDEF'],
+    'Bold': ['DEF', 'Atk'],
+    'Docile': [],
+    'Relaxed': ['DEF', 'SPD'],
+    'Impish': ['DEF', 'SPA'],
+    'Lax': ['DEF', 'SDEF'],
+    'Timid': ['SPD', 'Atk'],
+    'Hasty': ['SPD', 'DEF'],
+    'Serious': [],
+    'Jolly': ['SPD', 'SPA'],
+    'Naive': ['SPD', 'SDEF'],
+    'Modest': ['SPA', 'Atk'],
+    'Mild': ['SPA', 'DEF'],
+    'Quiet': ['SPA', 'SPD'],
+    'Bashful': [],
+    'Rash': ['SPA', 'SDEF'],
+    'Calm': ['SDEF', 'Atk'],
+    'Gentle': ['SDEF', 'DEF'],
+    'Sassy': ['SDEF', 'SPD'],
+    'Careful': ['SDEF', 'SPA'],
+    'Quirky': [],
+  };
 
   //type 1/type 2 options
   final List<String> _types = [
@@ -53,10 +80,10 @@ class _CalcUIState extends State<CalcUI> {
   ]; //end of _types
 
   //weather labels
-  final List<String> _weather = ['none', 'sun', 'rain', 'sand', 'snow'];
+  final List<String> _weathers = ['none', 'sun', 'rain', 'sand', 'snow'];
 
   //terrain labels
-  final List<String> _terrain = [
+  final List<String> _terrains = [
     'none',
     'electric',
     'grassy',
@@ -64,11 +91,16 @@ class _CalcUIState extends State<CalcUI> {
     'psychic',
   ];
 
+  //item ability options
+  final List<String> _items = HeldItems.values.map((i)=> i.name).toList();
+  final List<String> _abilities = Abilities.values.map((a) => a.name).toList();
   //toggle state
   bool _isAttacking = true;
 
   //selected dropdown values
   String? _type1, _type2, _nature, _weather, _terrain, _moveType;
+  String _selectedItem = HeldItems.none.name;
+  String _selectedAbility = Abilities.none.name;
 
   //controllers for the input boxes
   late final Map<String, TextEditingController> _baseControllers;
@@ -87,6 +119,7 @@ class _CalcUIState extends State<CalcUI> {
   Pokemon attacker = Pokemon();
   Pokemon defender = Pokemon();
   Moves usedMove = Moves('tackle', power: 40, type: Types.normal, isSpecial: false);
+  FieldEffects fieldEffects = FieldEffects();
 
   PokemonFormSnapshot get _activeSnapshot =>
       _isAttacking ? _attackerSnapshot : _defenderSnapshot;
@@ -96,6 +129,8 @@ class _CalcUIState extends State<CalcUI> {
     snap.type1 = _type1;
     snap.type2 = _type2;
     snap.nature = _nature;
+    snap.item = PokemonFormSnapshot.parseItem(_selectedItem);
+    snap.ability = PokemonFormSnapshot.parseAbility(_selectedAbility);
 
     for (final stat in _stats) {
       snap.baseText[stat] = _baseControllers[stat]!.text;
@@ -111,6 +146,8 @@ class _CalcUIState extends State<CalcUI> {
       moveTypeText: _moveType,
       powerText: _powerController.text,
     );
+    fieldEffects.weather = PokemonFormSnapshot.parseWeather(_weather);
+    fieldEffects.terrain = PokemonFormSnapshot.parseTerrain(_terrain);
 
     // auto fill read-only 'final stats' boxes live 
     final finals = snap.calculateFinalStats();
@@ -191,7 +228,8 @@ class _CalcUIState extends State<CalcUI> {
     Color color = _pill,
   }) {
     return DropdownButtonFormField<String>(
-      value: value,
+      key: ValueKey('${hint}_${_isAttacking}_$value'),
+      initialValue: value,
       isExpanded: true,
       hint: Text(hint, style: const TextStyle(fontSize: 13)),
       decoration: _pillDecoration(color: color),
@@ -297,6 +335,18 @@ class _CalcUIState extends State<CalcUI> {
                     setState(() {
                       _syncInputsToModels(); // save current side
                       _isAttacking = !_isAttacking;
+                      final next = _activeSnapshot;
+                      _type1 = next.type1;
+                      _type2 = next.type2;
+                      _nature = next.nature;
+                      _selectedItem = next.item.name;
+                      _selectedAbility = next.ability.name;
+                      for (final stat in _stats) {
+                        _baseControllers[stat]!.text = next.baseText[stat] ?? '';
+                        _evControllers[stat]!.text = next.evText[stat] ?? '';
+                        _ivControllers[stat]!.text = next.ivText[stat] ?? '';
+                      }
+                      _syncInputsToModels();
                     }); //end of setState
                   }, //end of onPressed
                   child: Text(
@@ -318,6 +368,15 @@ class _CalcUIState extends State<CalcUI> {
               ), //end of Center
               const SizedBox(height: 24),
 
+              // screen title
+              const Center(
+                child: Text(
+                  'Final Calculation Range',
+                  style: TextStyle(fontSize: 26),
+                ),
+              ),
+              const SizedBox(height: 24),
+
               //type 1/type 2 row
               Row(
                 children: [
@@ -329,6 +388,7 @@ class _CalcUIState extends State<CalcUI> {
                       onChanged: (v) {
                         setState(() {
                           _type1 = v;
+                          _syncInputsToModels();
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown
@@ -342,12 +402,47 @@ class _CalcUIState extends State<CalcUI> {
                       onChanged: (v) {
                         setState(() {
                           _type2 = v;
+                          _syncInputsToModels();
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown
                   ), //end of Expanded
                 ], //end of children
               ), //end of Row
+              const SizedBox(height: 16),
+
+              //item & ability row
+              Row(
+                children: [
+                  Expanded(
+                    child: _dropdown(
+                      hint: 'Held Item',
+                      value: _selectedItem,
+                      items: _items,
+                      onChanged: (v) {
+                        setState(() {
+                          _selectedItem = v ?? HeldItems.none.name;
+                          _syncInputsToModels();
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _dropdown(
+                      hint: 'Ability',
+                      value: _selectedAbility,
+                      items: _abilities,
+                      onChanged: (v) {
+                        setState(() {
+                          _selectedAbility = v ?? Abilities.none.name;
+                          _syncInputsToModels();
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
 
               //headers + the 6 stat rows
@@ -367,10 +462,12 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: _dropdown(
                       hint: 'Weather',
+                      value: _weather,
                       items: _weathers,
                       onChanged: (v) {
                         setState(() {
-                          _naturePlus = v;
+                          _weather = v;
+                          _syncInputsToModels();
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown
@@ -379,18 +476,32 @@ class _CalcUIState extends State<CalcUI> {
                   Expanded(
                     child: _dropdown(
                       hint: 'Terrain',
+                      value: _terrain,
                       items: _terrains,
                       onChanged: (v) {
                         setState(() {
-                          _natureMinus = v;
+                          _terrain = v;
+                        _syncInputsToModels();
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown
                   ), //end of Expanded
                 ], //end of children
               ), //end of Row
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
 
+              // nature dropdown
+              _dropdown(hint: 'Nature', value: _nature, items: _natures.keys.toList(), 
+              onChanged:(v){setState((){
+                _nature = v;
+                _syncInputsToModels();
+                });
+                },
+                ),
+              const SizedBox(height: 6),
+              Center(child: Text(_natureEffect())),
+              const SizedBox(height: 24),
+              
               //Move/type/power
               Row(
                 children: [
@@ -410,6 +521,7 @@ class _CalcUIState extends State<CalcUI> {
                       onChanged: (v) {
                         setState(() {
                           _moveType = v;
+                          _syncInputsToModels();
                         }); //end of setState
                       }, //end of onChanged
                     ), //end of _dropdown

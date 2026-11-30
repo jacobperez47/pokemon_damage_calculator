@@ -8,6 +8,8 @@ class PokemonFormSnapshot {
   String? type1;
   String? type2;
   String? nature;
+  HeldItems item;
+  Abilities ability;
   int level;
   final Map<String, String> baseText;
   final Map<String, String> evText;
@@ -19,6 +21,8 @@ class PokemonFormSnapshot {
     this.type1,
     this.type2,
     this.nature,
+    this.item = HeldItems.none,
+    this.ability = Abilities.none,
     this.level = 100,
     Map<String, String>? baseText,
     Map<String, String>? evText,
@@ -42,6 +46,22 @@ class PokemonFormSnapshot {
     return Natures.values.firstWhere(
       (n) => n.name.toLowerCase() == natureName.toLowerCase(),
       orElse: () => Natures.Hardy,
+    );
+  }
+
+  static HeldItems parseItem(String? itemName) {
+    if (itemName == null || itemName.isEmpty) return HeldItems.none;
+    return HeldItems.values.firstWhere(
+      (i) => i.name == itemName,
+      orElse: () => HeldItems.none,
+    );
+  }
+
+  static Abilities parseAbility(String? abilityName) {
+    if (abilityName == null || abilityName.isEmpty) return Abilities.none;
+    return Abilities.values.firstWhere(
+      (a) => a.name == abilityName,
+      orElse: () => Abilities.none,
     );
   }
 
@@ -95,6 +115,9 @@ class PokemonFormSnapshot {
       ivs,
       [parseType(type1), parseType(type2)],
       level,
+      parseNature(nature),
+      item,
+      ability,
     );
   }
 
