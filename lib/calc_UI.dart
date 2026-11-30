@@ -5,6 +5,7 @@ import 'package:pokemon_damage_calculator/Pokemon%20Components/Moves.dart';
 import 'package:pokemon_damage_calculator/Pokemon%20Components/Pokemon.dart';
 import 'package:pokemon_damage_calculator/Pokemon%20Components/PokemonForm.dart';
 import 'package:pokemon_damage_calculator/Pokemon%20Components/Types.dart';
+import 'package:pokemon_damage_calculator/Pokemon%20Components/DamageCalculator.dart';
 
 import 'data/pokemon_catalog.dart';
 import 'widgets/base_stat_chart.dart';
@@ -79,15 +80,15 @@ class _CalcUIState extends State<CalcUI> {
   }; //end of _natures
 
   //weather labels
-  final List<String> _weathers = ['none', 'sun', 'rain', 'sand', 'snow'];
+  final List<String> _weathers = ['None', 'Sun', 'Rain', 'Sand', 'Snow'];
 
   //terrain labels
   final List<String> _terrains = [
-    'none',
-    'electric',
-    'grassy',
-    'misty',
-    'psychic',
+    'None',
+    'Electric',
+    'Grassy',
+    'Misty',
+    'Psychic',
   ];
 
   //toggle state
@@ -98,6 +99,9 @@ class _CalcUIState extends State<CalcUI> {
   bool _showBars = false;
   late Future<PokemonCatalog> _catalog;
   final _searchQueries = <PokemonFormSnapshot, String>{};
+  List<int>? _damageRange;
+  List<double>? _percentRange;
+  String? _calculationError;
 
   //controllers for the input boxes
   late final Map<String, TextEditingController> _baseControllers;
@@ -130,6 +134,8 @@ class _CalcUIState extends State<CalcUI> {
     snap.type2 = _type2;
     snap.nature = _nature;
     snap.level = int.tryParse(_levelController.text) ?? snap.level;
+    snap.ability = ability;
+    snap.item = item;
 
     for (final stat in _stats) {
       snap.baseText[stat] = _baseControllers[stat]!.text;
@@ -159,6 +165,8 @@ class _CalcUIState extends State<CalcUI> {
     _type2 = snap.type2;
     _nature = snap.nature;
     _levelController.text = snap.level.toString();
+    ability = snap.ability;
+    item = snap.item;
     for (final stat in _stats) {
       _baseControllers[stat]!.text = snap.baseText[stat]!;
       _evControllers[stat]!.text = snap.evText[stat]!;
@@ -642,7 +650,22 @@ class _CalcUIState extends State<CalcUI> {
                     ), //end of TextField
                   ), //end of Expanded
                 ], //end of children
-              ), //end of Row
+              ),
+              const SizedBox(height: 20),
+
+              FilledButton.icon(
+                onPressed: _calculateDamage,
+                icon: const Icon(Icons.calculate),
+                label: const Text('Calculate damage'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _blue,
+                  foregroundColor: Colors.black87,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+
+              const SizedBox(height: 16),
+              _damageResult(), //end of Row
             ], //end of children
           ), //end of Column
         ), //end of SingleChildScrollView
@@ -651,7 +674,92 @@ class _CalcUIState extends State<CalcUI> {
   } //end of build
 
   //function for taking the input and creating attacking and defending pokemon
-  void CalculatePokemon() {}
+  // void CalculatePokemon() {}
+  Widget _damageResult() {
+    if (_calculationError != null) {
+      return Text(
+        _calculationError!,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.red),
+      );
+    }
+
+    if (_damageRange == null || _percentRange == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Card(
+      color: _pill,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            const Text(
+              'Damage range',
+              style: TextStyle(fontSize: 18),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${_damageRange![0]} - ${_damageRange![1]} damage',
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${_percentRange![0].toStringAsFixed(1)}% - '
+              '${_percentRange![1].toStringAsFixed(1)}% of defender HP',
+              style: const TextStyle(fontSize: 16),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _calculateDamage() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _syncInputsToModels();
+
+    final movePower = int.tryParse(_powerController.text.trim());
+
+    if (movePower == null || movePower <= 0 || _moveType == null) {
+      setState(() {
+        _damageRange = null;
+        _percentRange = null;
+        _calculationError =
+            'Enter a move power and select a move type.';
+      });
+      return;
+    }
+
+    final effects = FieldEffects(
+      weather: PokemonFormSnapshot.parseWeather(weather),
+      terrain: PokemonFormSnapshot.parseTerrain(terrain),
+    );
+
+    final damage = Damagecalculator().calculateDamage(
+      attacker,
+      defender,
+      usedMove,
+      effects,
+    );
+
+    final defenderHp =
+        defender.calculateFinalStats(defender.nature)[0];
+
+    setState(() {
+      _damageRange = damage;
+
+      _percentRange = [
+        damage[0] * 100 / defenderHp,
+        damage[1] * 100 / defenderHp,
+      ];
+
+      _calculationError = null;
+    });
+  }
 } //end of _CalcUIState
 
 //stops typing a number above max (IV 31, EV 252)
