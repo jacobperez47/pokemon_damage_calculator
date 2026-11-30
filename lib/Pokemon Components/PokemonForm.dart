@@ -9,6 +9,8 @@ class PokemonFormSnapshot {
   String? type2;
   String? nature;
   int level;
+  String? ability;
+  String? item;
   final Map<String, String> baseText;
   final Map<String, String> evText;
   final Map<String, String> ivText;
@@ -27,12 +29,32 @@ class PokemonFormSnapshot {
     this.type2,
     this.nature,
     this.level = 100,
+    this.ability,
+    this.item,
     Map<String, String>? baseText,
     Map<String, String>? evText,
     Map<String, String>? ivText,
   }) : baseText = baseText ?? {for (final k in statKeys) k: ''},
        evText = evText ?? {for (final k in statKeys) k: ''},
        ivText = ivText ?? {for (final k in statKeys) k: ''};
+
+  static Abilities parseAbility(String? abilityName) {
+    return Abilities.values.firstWhere(
+      (ability) =>
+          ability.name.toLowerCase() ==
+          abilityName?.toLowerCase(),
+      orElse: () => Abilities.none,
+    );
+  }
+
+  static HeldItems parseItem(String? itemName) {
+    return HeldItems.values.firstWhere(
+      (item) =>
+          item.name.toLowerCase() ==
+          itemName?.toLowerCase(),
+      orElse: () => HeldItems.none,
+    );
+  }
 
   // converts ui string name to team's types enum
   static Types parseType(String? typeName) {
@@ -103,8 +125,8 @@ class PokemonFormSnapshot {
       [parseType(type1), parseType(type2)],
       level,
       parseNature(nature),
-      HeldItems.none,
-      Abilities.none,
+      parseItem(item),
+      parseAbility(ability),
     );
   }
 
