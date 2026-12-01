@@ -96,6 +96,7 @@ class _CalcUIState extends State<CalcUI> {
 
   //selected dropdown values
   String? _type1, _type2, _nature, weather, terrain, _moveType, ability, item;
+  String? _moveCategory; //Physical or Special
   bool _showBars = false;
   late Future<PokemonCatalog> _catalog;
   final _searchQueries = <PokemonFormSnapshot, String>{};
@@ -103,13 +104,15 @@ class _CalcUIState extends State<CalcUI> {
   List<double>? _percentRange;
   String? _calculationError;
 
+  //move category labels
+  final List<String> _moveCategories = ['Physical', 'Special'];
+
   //controllers for the input boxes
   late final Map<String, TextEditingController> _baseControllers;
   late final Map<String, TextEditingController> _evControllers;
   late final Map<String, TextEditingController> _ivControllers;
   late final Map<String, TextEditingController> _finalControllers;
   final _levelController = TextEditingController();
-  final TextEditingController _moveController = TextEditingController();
   final TextEditingController _powerController = TextEditingController();
 
   // *
@@ -146,10 +149,14 @@ class _CalcUIState extends State<CalcUI> {
     // fill the actual attacker, defender, and usedMove models
     attacker = _attackerSnapshot.toPokemon();
     defender = _defenderSnapshot.toPokemon();
-    usedMove = PokemonFormSnapshot.buildMove(
-      nameText: _moveController.text,
-      moveTypeText: _moveType,
-      powerText: _powerController.text,
+    usedMove = Moves(
+      'Move',
+      power: int.tryParse(_powerController.text.trim()) ?? 0,
+      type: Types.values.firstWhere(
+            (t) => t.name.toLowerCase() == (_moveType ?? 'normal').toLowerCase(),
+        orElse: () => Types.normal,
+      ),
+      isSpecial: _moveCategory == 'Special',
     );
 
     // auto fill read-only 'final stats' boxes live
@@ -196,7 +203,6 @@ class _CalcUIState extends State<CalcUI> {
       ..._ivControllers.values,
       ..._finalControllers.values,
       _levelController,
-      _moveController,
       _powerController,
     ]) {
       c.dispose();
@@ -610,7 +616,7 @@ class _CalcUIState extends State<CalcUI> {
                       },
                     ),
                   ),
-                ], // end of children
+                ], //end of children
               ),
               const SizedBox(height: 6),
               Center(child: Text(_natureEffect())), //end of Center
@@ -618,12 +624,19 @@ class _CalcUIState extends State<CalcUI> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: _moveController,
-                      onChanged: (_) => setState(() => _syncInputsToModels()),
-                      decoration: _pillDecoration(hint: 'Move', color: _blue),
-                    ), //end of TextField
-                  ), //end of Expanded
+                    child: _dropdown(
+                      hint: 'Category',
+                      value: _moveCategory,
+                      items: _moveCategories,
+                      color: _blue,
+                      onChanged: (v) {
+                        setState(() {
+                          _moveCategory = v;
+                          _syncInputsToModels();
+                        });//end of setState
+                      },//end of onChagned
+                    ),//end of _dropdown
+                  ),//end of Expanded
                   const SizedBox(width: 12),
                   Expanded(
                     child: _dropdown(
@@ -724,12 +737,15 @@ class _CalcUIState extends State<CalcUI> {
 
     final movePower = int.tryParse(_powerController.text.trim());
 
-    if (movePower == null || movePower <= 0 || _moveType == null) {
+    if (movePower == null ||
+        movePower <= 0 ||
+        _moveType == null ||
+        _moveCategory == null) {
       setState(() {
         _damageRange = null;
         _percentRange = null;
         _calculationError =
-            'Enter a move power and select a move type.';
+        'Enter a move power and select a move type and category.';
       });
       return;
     }
@@ -746,17 +762,14 @@ class _CalcUIState extends State<CalcUI> {
       effects,
     );
 
-    final defenderHp =
-        defender.calculateFinalStats(defender.nature)[0];
+    final defenderHp = defender.calculateFinalStats(defender.nature)[0];
 
     setState(() {
       _damageRange = damage;
-
       _percentRange = [
         damage[0] * 100 / defenderHp,
         damage[1] * 100 / defenderHp,
       ];
-
       _calculationError = null;
     });
   }
